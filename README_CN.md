@@ -80,23 +80,23 @@ sudo nixos-install --option substituters "https://mirrors.ustc.edu.cn/nix-channe
 sudo reboot
 ```
 
-重启后，引导时只需输入**一次** LUKS 密码（主分区），swap 会自动跟随解锁。impermanence + rollback 服务将确保每次重启后 `/` 目录保持纯净状态。
+重启后，如果两个容器使用相同的 LUKS 密码，引导时只需输入**一次**；systemd 会缓存并用于另一个容器，第一个提示可能来自任意一个容器。如果选择了不同的密码，则需要分别输入。impermanence + rollback 服务将确保每次重启后 `/` 目录保持纯净状态。
 
 ### 5. TPM2 自动解锁
 
-安装完成系统后，在终端执行：
-
-> **注意**
->
-> 安全启动关闭时使用 0+1，安全启动开启时使用 0+7。
+安装完成系统后，替换已有的 TPM2 slot 并绑定两个容器：
 
 ```bash
 # 绑定根分区（LUKS 容器 enc）
-sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+1 /dev/disk/by-partlabel/disk-main-nixos
+sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto /dev/disk/by-partlabel/disk-main-nixos
 
 # 绑定交换分区（LUKS 容器 enc-swap）
-sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+1 /dev/disk/by-partlabel/disk-main-swap
+sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto /dev/disk/by-partlabel/disk-main-swap
 ```
 
-输入安装时使用的 LUKS 密码后重启就可以看到，不需要再输入密码了。
+分别输入容器原有的 LUKS 密码，然后重启，之后不再提示输入密码。
+
+这种绑定不校验 PCR，因此固件、BIOS、内核和 initrd 更新都不会让自动解锁失效。TPM 仍把卷绑定到这台机器，但任何在这台机器上启动的系统都可以解封。Secure Boot 关闭时这是合理的取舍；如果要启用 Secure Boot 并校验启动链，改用 `--tpm2-pcrs=7`，并在 Secure Boot 策略或固件变化后重新绑定。
+
+不要绑定 PCR 0 或 1：它们记录固件代码和配置，固件或 BIOS 更新后会变化。
 

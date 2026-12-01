@@ -81,23 +81,23 @@ sudo nixos-install --root /mnt
 sudo reboot
 ```
 
-After rebooting, you only need to enter the LUKS password **once** (for the main partition) during boot; swap will automatically be unlocked as well. The impermanence + rollback service ensures that the `/` directory remains pristine after every restart.
+After rebooting, if both containers use the same LUKS password, you only need to enter it **once** during boot; systemd caches the passphrase for the other container. The first prompt may come from either container. If you chose different passwords, each container prompts separately. The impermanence + rollback service ensures that the `/` directory remains pristine after every restart.
 
 ### 5. TPM2 Auto-Unlock
 
-After the system installation is complete, run the following in the terminal:
-
-> **Note:**
->
-> Use 0+1 if secure boot is disabled, and 0+7 if secure boot is enabled.
+After the system installation is complete, replace any existing TPM2 slot and bind both containers:
 
 ```bash
 # Bind the root partition (LUKS container enc)
-sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+1 /dev/disk/by-partlabel/disk-main-nixos
+sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto /dev/disk/by-partlabel/disk-main-nixos
 
 # Bind the swap partition (LUKS container enc-swap)
-sudo systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=0+1 /dev/disk/by-partlabel/disk-main-swap
+sudo systemd-cryptenroll --wipe-slot=tpm2 --tpm2-device=auto /dev/disk/by-partlabel/disk-main-swap
 ```
 
-Enter the LUKS password used during installation, then reboot. You should no longer be prompted for a password.
+Enter the LUKS password for each container, then reboot. You should no longer be prompted for a password.
+
+This enrollment does not bind to PCRs, so firmware, BIOS, kernel, and initrd updates do not invalidate auto-unlock. The TPM still binds the volumes to this machine, but any OS booted on the machine can unseal them. With Secure Boot disabled this is a reasonable tradeoff. If you enable Secure Boot and want boot-chain binding, use `--tpm2-pcrs=7` instead and re-enroll after changing the Secure Boot policy or firmware.
+
+Do not bind to PCR 0 or 1: they measure firmware code and configuration and change on firmware or BIOS updates.
 
